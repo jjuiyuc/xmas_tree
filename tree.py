@@ -1,36 +1,36 @@
 """
-ASCII 3D 聖誕樹動畫（Python + numpy + pygame）
+ASCII 3D Christmas tree animation (Python + numpy + pygame)
 
-流程：下雪 → 樹長出來 → 雪地 → 星星 → 彩帶螺旋纏繞 → 禮物掉落 → 裝飾球逐一出現
+Sequence: snow → tree grows → snowy ground → star → ribbon spirals around → gifts drop → ornaments appear one by one
 
-操作：
-  滑鼠左鍵拖曳 / ← →   旋轉
-  A                     自動旋轉 開/關（預設開）
-  R                     重新播放動畫
-  Esc                   離開
+Controls:
+  Left-drag / ← →       rotate
+  A                     toggle auto-rotate (on by default)
+  R                     replay the animation
+  Esc                   quit
 
-執行：python tree.py
-截圖測試：python tree.py --snap 3,6,12   （在指定秒數存 PNG 後結束）
+Run: python tree.py
+Screenshot test: python tree.py --snap 3,6,12   (saves PNGs at the given seconds, then exits)
 """
 import sys
 import math
 import numpy as np
 import pygame
 
-# ---------------------------------------------------------------- 參數
+# ---------------------------------------------------------------- Parameters
 W, H = 1100, 1000
 FONT_SIZE = 8
 BG = (5, 6, 10)
-RAMP = ".:;~=+icouenaeo0O8%@#"      # 亮度 → 字元（暗 → 亮）
-FX_CHARS = ".*+-|/\\x"           # 雪花、星芒、閃光用
+RAMP = ".:;~=+icouenaeo0O8%@#"      # brightness → character (dark → bright)
+FX_CHARS = ".*+-|/\\x"           # for snow, star rays and sparkles
 GROUND_Y = 0.0
 TREE_Y0, TREE_Y1, TREE_R = 0.14, 1.52, 0.78
 STAR_Y = 1.63
 
-# 動畫時間表（秒）
+# animation timeline (seconds)
 T_TREE, T_GROUND, T_STAR, T_RIBBON, T_GIFT, T_ORN = 1.0, 2.6, 3.6, 4.4, 5.2, 6.8
 T_LIGHTS = 6.2
-ROT_SPEED = 0.45                    # 自動旋轉速度（弧度/秒）
+ROT_SPEED = 0.45                    # auto-rotate speed (radians/second)
 
 GREEN = (70, 200, 80)
 SNOW = (165, 180, 205)
@@ -44,7 +44,7 @@ GIFT_COLORS = [((120, 70, 200), GOLD), ((40, 160, 70), GOLD), ((220, 45, 40), GO
 rng = np.random.default_rng(7)
 
 
-# ---------------------------------------------------------------- 點雲容器
+# ---------------------------------------------------------------- Point cloud container
 class Cloud:
     def __init__(self):
         self.parts = []
@@ -114,12 +114,12 @@ def box_faces(size, step):
     return np.concatenate(pts), np.concatenate(nr)
 
 
-# ---------------------------------------------------------------- 場景
+# ---------------------------------------------------------------- Scene
 def tree_radius(y):
     h = (y - TREE_Y0) / (TREE_Y1 - TREE_Y0)
     base = TREE_R * (1 - h) ** 1.05
     tiers = 7
-    saw = (h * tiers) % 1.0                     # 每層下緣外擴
+    saw = (h * tiers) % 1.0                     # each tier flares out at its lower edge
     return base * (0.80 + 0.22 * saw) + 0.015
 
 
@@ -129,21 +129,21 @@ def build_tree(cloud):
         hs = TREE_Y1 - TREE_Y0
         area = math.pi * TREE_R * 1.1 * math.hypot(hs, TREE_R)
         k = int(area / dens ** 2)
-        y = TREE_Y0 + hs * (1 - np.sqrt(rng.uniform(0, 1, k)))   # 下方較密
+        y = TREE_Y0 + hs * (1 - np.sqrt(rng.uniform(0, 1, k)))   # denser toward the bottom
         th = rng.uniform(0, 2 * np.pi, k)
-        # 樹枝團塊：用低頻花紋讓半徑與明暗起伏
+        # branch clumps: a low-frequency pattern varies radius and shading
         clump = np.sin(9 * th + 3 * np.sin(23 * y)) * np.cos(26 * y + 3 * th)
         r = tree_radius(y) * scale * (1 + 0.07 * clump + rng.normal(0, 0.03, k))
         dr = (tree_radius(y + 1e-3) - tree_radius(y - 1e-3)) / 2e-3
         p = np.stack([r * np.cos(th), y, r * np.sin(th)], 1)
         n = np.stack([np.cos(th), -dr * scale, np.sin(th)], 1)
-        n += rng.normal(0, 0.25, n.shape)                         # 針葉質感
+        n += rng.normal(0, 0.25, n.shape)                         # needle texture
         g = np.array(GREEN) * dark * (0.8 + 0.3 * clump)[:, None] * rng.uniform(0.7, 1.15, (k, 1))
         g[:, 0] *= rng.uniform(0.6, 1.3, k)
         glit = (rng.uniform(0, 1, k) < 0.05) * 0.9 if layer == 0 else 0.0
         cloud.add(p, n, np.clip(g, 0, 255), T_TREE, dur=1.6, kind=1,
                   anchor=anchor, shin=0.15, glit=glit)
-    # 樹幹
+    # trunk
     k = 600
     th = rng.uniform(0, 2 * np.pi, k)
     y = rng.uniform(0.0, TREE_Y0 + 0.05, k)
@@ -172,7 +172,7 @@ def build_star(cloud):
     poly = np.stack([rad * np.cos(ang), rad * np.sin(ang)], 1)
     xs, ys = np.meshgrid(np.arange(-R, R, step), np.arange(-R, R, step))
     q = np.stack([xs.ravel(), ys.ravel()], 1)
-    inside = np.zeros(len(q), bool)                # 射線法判斷點在星形內
+    inside = np.zeros(len(q), bool)                # ray casting: is the point inside the star?
     for i in range(10):
         a, b = poly[i], poly[(i + 1) % 10]
         cond = (a[1] > q[:, 1]) != (b[1] > q[:, 1])
@@ -240,7 +240,7 @@ def build_gifts(cloud):
 
 def build_ornaments(cloud):
     k = 32
-    # 沿高度分層、角度用黃金角，避免擠在一起
+    # spread by height, golden-angle spacing so they don't cluster
     hs = np.sqrt(np.linspace(0.02, 0.98, k))
     ys = TREE_Y1 - 0.1 - hs * (TREE_Y1 - 0.1 - TREE_Y0 - 0.02)
     ths = np.arange(k) * 2.39996 + rng.normal(0, 0.2, k)
@@ -256,12 +256,12 @@ def build_ornaments(cloud):
         t0 = T_ORN + order[i] * 0.1
         cloud.add(p, n, col, t0, dur=0.5, kind=2, anchor=c, shin=1.0,
                   twinkle=True)
-        cp, cn = sphere(c + [0, rad, 0], rad * 0.35, 0.007)   # 金色吊頭
+        cp, cn = sphere(c + [0, rad, 0], rad * 0.35, 0.007)   # gold cap
         cloud.add(cp, cn, (230, 200, 120), t0, dur=0.5, kind=2, anchor=c, shin=0.8)
 
 
 def build_lights(cloud):
-    """樹上一閃一閃的小燈泡"""
+    """Small twinkling lights on the tree"""
     k = 170
     hs = np.sqrt(rng.uniform(0.01, 1, k))
     ys = TREE_Y1 - 0.05 - hs * (TREE_Y1 - 0.05 - TREE_Y0 - 0.02)
@@ -290,7 +290,7 @@ def build_scene():
     return cloud
 
 
-# ---------------------------------------------------------------- 動畫曲線
+# ---------------------------------------------------------------- Easing curves
 def ease_out_cubic(p):
     return 1 - (1 - p) ** 3
 
@@ -310,9 +310,9 @@ def ease_out_bounce(p):
         n1 * (p - 2.625 / d1) ** 2 + 0.984375)
 
 
-# ---------------------------------------------------------------- 渲染器
+# ---------------------------------------------------------------- Renderer
 class Renderer:
-    """點雲 → 投影 → Z-buffer → 字元格 → 用 numpy 一次合成整張畫面"""
+    """Point cloud → projection → Z-buffer → character grid → compose the whole frame at once with numpy"""
 
     def __init__(self, screen, cloud):
         self.screen = screen
@@ -334,14 +334,14 @@ class Renderer:
             atlas[i, :h, :w] = a[:h, :w]
         self.atlas = atlas
         self.atlas_u8 = (atlas * 255).astype(np.uint8)
-        # 雪花（螢幕格座標）
+        # snowflakes (in screen cell coordinates)
         ns = 750
-        br = rng.uniform(0.35, 1, ns) ** 0.7          # 亮度＝遠近：越亮越近、越快
+        br = rng.uniform(0.35, 1, ns) ** 0.7          # brightness = distance: brighter flakes are nearer and faster
         self.snow = np.column_stack([rng.uniform(0, self.cols, ns),
                                      rng.uniform(0, self.rows, ns),
                                      4 + 14 * br ** 2 + rng.uniform(0, 2, ns),
                                      br])
-        # 樹周圍漂浮的閃光粒子（3D，跟著樹轉）
+        # sparkles floating around the tree (3D, rotate with the tree)
         nsp = 110
         hy = rng.uniform(0.05, 1.0, nsp)
         yy = TREE_Y0 + hy * (TREE_Y1 - TREE_Y0)
@@ -384,7 +384,7 @@ class Renderer:
         grid_rgb[cell] = rgb
 
     def draw_star_rays(self, t, grid_c, grid_rgb):
-        """星星的光芒：8 道會呼吸、慢慢轉的光線"""
+        """Star rays: 8 pulsing, slowly turning beams"""
         if t < T_STAR + 0.5:
             return
         fade = min(1.0, (t - T_STAR - 0.5) / 0.8)
@@ -407,18 +407,18 @@ class Renderer:
                 glyph = "|"
             else:
                 glyph = "/" if a < np.pi / 2 else "\\"
-            k = 1 - (r - r[0]) / max(length - r[0], 1)          # 越外越淡
+            k = 1 - (r - r[0]) / max(length - r[0], 1)          # fade toward the tip
             rgb = np.array([255, 240, 170])[None, :] * (0.45 + 0.55 * k[:, None] ** 0.5) * fade
             chars = np.full(len(r), self.fx[glyph])
             chars[-1:] = self.fx["+"]
             self.put(grid_c, grid_rgb, col, row, chars, rgb, only_empty=True)
-            if long_:                                   # 主光芒加粗
+            if long_:                                   # thicken the main rays
                 dx, dy = (0, 1) if glyph == "-" else (1, 0) if glyph == "|" else (1, 0)
                 self.put(grid_c, grid_rgb, col + dx, row + dy, chars, rgb * 0.6,
                          only_empty=True)
 
     def draw_sparkles(self, t, yaw, grid_c, grid_rgb):
-        """樹周圍一閃一閃的 + * 光點"""
+        """Twinkling + and * sparkles around the tree"""
         if t < T_ORN:
             return
         fade = min(1.0, (t - T_ORN) / 2)
@@ -433,7 +433,7 @@ class Renderer:
         big = b > 0.6
         chars = np.where(big, self.fx["+"], self.fx["*"])
         self.put(grid_c, grid_rgb, col, row, chars, rgb)
-        # 最亮的再加上十字小光芒
+        # add a small cross glint to the brightest ones
         if big.any():
             cc, rr_, rg = col[big], row[big], rgb[big] * 0.55
             self.put(grid_c, grid_rgb, np.r_[cc - 1, cc + 1], np.r_[rr_, rr_],
@@ -445,7 +445,7 @@ class Renderer:
         idx = np.nonzero(t >= c.t0)[0]
         prog = (t - c.t0[idx]) / c.dur[idx]
         pos = c.p[idx]
-        moving = np.nonzero(prog < 1)[0]          # 只對還在動畫中的點做插值
+        moving = np.nonzero(prog < 1)[0]          # only interpolate points still animating
         if len(moving):
             pm, km = prog[moving], c.kind[idx[moving]]
             p0, a = pos[moving], c.a[idx[moving]]
@@ -458,15 +458,15 @@ class Renderer:
             out[m, 1] += (1 - ease_out_bounce(pm[m])) * c.drop[idx[moving]][m]
             pos[moving] = out
 
-        fixed = np.nonzero(c.face[idx])[0]           # 星星永遠面向鏡頭，其餘跟著轉
+        fixed = np.nonzero(c.face[idx])[0]           # the star always faces the camera; everything else rotates
         star_p, star_n = pos[fixed], c.n[idx[fixed]]
         pos = rot_y(pos, yaw)
         nrm = rot_y(c.n[idx], yaw)
         pos[fixed], nrm[fixed] = star_p, star_n
-        front = nrm @ self.V > -0.35                # 先剔除背面點，後面計算量減半
+        front = nrm @ self.V > -0.35                # cull back-facing points early to halve later work
         pos, nrm, idx = pos[front], nrm[front], idx[front]
 
-        # 相機投影
+        # camera projection
         q = pos - self.cam_target
         sp, cp = math.sin(self.pitch), math.cos(self.pitch)
         depth = self.cam_dist - (q[:, 1] * sp + q[:, 2] * cp)
@@ -482,8 +482,8 @@ class Renderer:
         cell = row[sel] * self.cols + col[sel]
         depth, nrm, gi = depth[sel], nrm[sel], idx[sel]
 
-        # Z-buffer：key = 格子編號(高位) + 量化深度(低位)，排序後每格取第一個（最近）
-        dq = ((depth - 1.0) * 6000).clip(0, 65535).astype(np.int64)    # 深度 1～11.9
+        # Z-buffer: key = cell index (high bits) + quantized depth (low bits); after sorting keep the first (nearest) per cell
+        dq = ((depth - 1.0) * 6000).clip(0, 65535).astype(np.int64)    # depth 1–11.9
         order = np.argsort((cell.astype(np.int64) << 16) | dq)
         cs = cell[order]
         first = np.ones(len(cs), bool)
@@ -491,7 +491,7 @@ class Renderer:
         keep = order[first]
         cell, nrm, gi = cell[keep], nrm[keep], gi[keep]
 
-        # 光照（只算看得到的點）：Lambert + Blinn 高光 + 自發光 + 閃爍
+        # lighting (visible points only): Lambert + Blinn specular + emission + twinkle
         diff = np.clip(nrm @ self.L, 0, 1)
         spec = np.clip(nrm @ self.Hv, 0, 1) ** 24 * c.shin[gi]
         tw = c.tw[gi]
@@ -499,7 +499,7 @@ class Renderer:
         spec = spec * (0.6 + 0.8 * twk)
         light = 0.5 + 0.75 * diff + c.emit[gi] * (0.6 + 0.4 * twk)
         rgb = np.clip(c.c[gi] * (light + 0.6 * spec)[:, None] + 150 * spec[:, None], 0, 255)
-        # 亮片/燈泡：每點不同頻率，尖峰時往白色閃
+        # glitter/lights: each point has its own rate and flashes toward white at the peak
         glit = c.glit[gi]
         gm = glit > 0
         if gm.any():
@@ -515,7 +515,7 @@ class Renderer:
         grid_c[cell] = 1 + np.clip((lum ** 0.75 * 1.15 * (nr - 1)).astype(int), 0, nr - 1)
         grid_rgb[cell] = rgb
 
-        # 雪花：只畫在空格子
+        # snow: drawn only in empty cells
         sn = self.snow
         sn[:, 1] += sn[:, 2] * dt
         sn[:, 0] += 0.8 * np.sin(t * 0.8 + sn[:, 3] * 10) * dt
@@ -526,14 +526,14 @@ class Renderer:
         sy = sn[:, 1].astype(int)
         sc = sy * self.cols + sx
         br = sn[:, 3]
-        near = br > 0.88                       # 近景大雪花：蓋在樹前面
+        near = br > 0.88                       # big near flakes: drawn in front of the tree
         empty = (grid_c[sc] == 0) | near
         sc, b, sx, sy, near = sc[empty], br[empty], sx[empty], sy[empty], near[empty]
         ch_idx = np.where(b > 0.88, self.fx['*'],
                  np.where(b > 0.65, self.fx['+'], self.fx['.']))
         grid_c[sc] = ch_idx
         grid_rgb[sc] = np.array([0.88, 0.94, 1.0]) * (120 + b * 135)[:, None]
-        # 大雪花再加上下左右的小點，看起來更大片
+        # add dots around big flakes so they look larger
         for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
             nx, ny = sx[near] + dx, sy[near] + dy
             ok = (nx >= 0) & (nx < self.cols) & (ny >= 0) & (ny < self.rows)
@@ -545,7 +545,7 @@ class Renderer:
         self.draw_star_rays(t, grid_c, grid_rgb)
         self.draw_sparkles(t, yaw, grid_c, grid_rgb)
 
-        # 合成：字形遮罩(灰階) × 每格顏色（放大成像素）→ 交給 pygame 的 C 實作
+        # compose: glyph mask (grayscale) × per-cell color (scaled to pixels), done by pygame's C code
         R, C, ch, cw = self.rows, self.cols, self.ch, self.cw
         mask = self.atlas_u8[grid_c.reshape(R, C)].transpose(0, 2, 1, 3).reshape(R * ch, C * cw)
         mask_rgb = np.repeat(mask[:, :, None], 3, axis=2)
@@ -558,7 +558,7 @@ class Renderer:
         self.screen.blit(self.mask_surf, (0, 0), special_flags=pygame.BLEND_RGB_MAX)
 
 
-# ---------------------------------------------------------------- 主程式
+# ---------------------------------------------------------------- Main
 def main():
     snaps = []
     if "--snap" in sys.argv:

@@ -1,10 +1,10 @@
-// ASCII 3D 聖誕樹（tree.py 的 JavaScript 移植版，給 GitHub Pages 用）
-// 流程：下雪 → 樹長出來 → 雪地 → 星星 → 緞帶纏繞 → 禮物掉落 → 彩球與燈光閃爍
+// ASCII 3D Christmas tree (JavaScript port of tree.py, for GitHub Pages)
+// Sequence: snow → tree grows → snowy ground → star → ribbon wraps around → gifts drop → ornaments and lights twinkle
 'use strict';
 
-// ---------------------------------------------------------------- 參數
-const RAMP = '.:;~=+icouenaeo0O8%@#';      // 亮度 → 字元（暗 → 亮）
-const FX = '.*+-|/\\x';                    // 雪花、星芒、閃光用
+// ---------------------------------------------------------------- Parameters
+const RAMP = '.:;~=+icouenaeo0O8%@#';      // brightness → character (dark → bright)
+const FX = '.*+-|/\\x';                    // for snow, star rays and sparkles
 const CHARS = ' ' + RAMP + FX;
 const FXI = {};
 [...FX].forEach((ch, i) => { FXI[ch] = 1 + RAMP.length + i; });
@@ -13,7 +13,7 @@ const BG = [5, 6, 10];
 const GROUND_Y = 0, TREE_Y0 = 0.14, TREE_Y1 = 1.52, TREE_R = 0.78, STAR_Y = 1.63;
 const T_TREE = 1.0, T_GROUND = 2.6, T_STAR = 3.6, T_RIBBON = 4.4, T_GIFT = 5.2, T_ORN = 6.8;
 const T_LIGHTS = 6.2;
-const ROT_SPEED = 0.45;                    // 自動旋轉速度（弧度/秒）
+const ROT_SPEED = 0.45;                    // auto-rotate speed (radians/second)
 
 const GREEN = [70, 200, 80], SNOW = [165, 180, 205], RIBBON = [225, 40, 40], GOLD = [255, 190, 50];
 const ORN_COLORS = [[230, 40, 40], [255, 180, 40], [240, 120, 180], [60, 110, 240],
@@ -22,7 +22,7 @@ const GIFT_COLORS = [[[120, 70, 200], GOLD], [[40, 160, 70], GOLD], [[220, 45, 4
                      [[40, 90, 230], GOLD], [[230, 70, 40], [255, 210, 120]]];
 const TAU = Math.PI * 2;
 
-// ---------------------------------------------------------------- 亂數（固定種子）
+// ---------------------------------------------------------------- Random numbers (fixed seed)
 let seed = 7;
 function rand() {                         // mulberry32
   seed = (seed + 0x6D2B79F5) | 0;
@@ -38,7 +38,7 @@ function gauss(m, s) {
 }
 const clip255 = v => (v < 0 ? 0 : v > 255 ? 255 : v);
 
-// ---------------------------------------------------------------- 點雲容器
+// ---------------------------------------------------------------- Point cloud container
 const B = { p: [], n: [], c: [], a: [], t0: [], dur: [], kind: [], shin: [], emit: [],
             tw: [], drop: [], glit: [], face: [] };
 
@@ -76,7 +76,7 @@ function rotY(v, yaw) {
   return [c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]];
 }
 
-function sphere(center, r, step) {        // Fibonacci 球面均勻撒點
+function sphere(center, r, step) {        // evenly spaced points on a sphere (Fibonacci)
   const k = Math.max(Math.floor(4 * Math.PI * r * r / (step * step)), 30);
   const pts = [], nrm = [];
   for (let i = 0; i < k; i++) {
@@ -108,11 +108,11 @@ function boxFaces(size, step) {
   return [pts, nrm];
 }
 
-// ---------------------------------------------------------------- 場景
+// ---------------------------------------------------------------- Scene
 function treeRadius(y) {
   const h = (y - TREE_Y0) / (TREE_Y1 - TREE_Y0);
   const base = TREE_R * Math.pow(Math.max(1 - h, 0), 1.05);
-  const saw = (((h * 7) % 1) + 1) % 1;          // 每層下緣外擴
+  const saw = (((h * 7) % 1) + 1) % 1;          // each tier flares out at its lower edge
   return base * (0.80 + 0.22 * saw) + 0.015;
 }
 const maxRadius = (y0, y1, n) => {
@@ -129,21 +129,21 @@ function buildTree() {
     const k = Math.floor(area / (dens * dens));
     const pts = [], nrm = [], col = [], glit = [];
     for (let i = 0; i < k; i++) {
-      const y = TREE_Y0 + hs * (1 - Math.sqrt(rand()));      // 下方較密
+      const y = TREE_Y0 + hs * (1 - Math.sqrt(rand()));      // denser toward the bottom
       const th = rand() * TAU;
       const clump = Math.sin(9 * th + 3 * Math.sin(23 * y)) * Math.cos(26 * y + 3 * th);
       const r = treeRadius(y) * scale * (1 + 0.07 * clump + gauss(0, 0.03));
       const dr = (treeRadius(y + 1e-3) - treeRadius(y - 1e-3)) / 2e-3;
       pts.push([r * Math.cos(th), y, r * Math.sin(th)]);
       nrm.push([Math.cos(th) + gauss(0, 0.25), -dr * scale + gauss(0, 0.25),
-                Math.sin(th) + gauss(0, 0.25)]);            // 針葉質感
+                Math.sin(th) + gauss(0, 0.25)]);            // needle texture
       const m = dark * (0.8 + 0.3 * clump) * uni(0.7, 1.15);
       col.push([clip255(GREEN[0] * m * uni(0.6, 1.3)), clip255(GREEN[1] * m), clip255(GREEN[2] * m)]);
       glit.push(layer === 0 && rand() < 0.05 ? 0.9 : 0);
     }
     add(pts, nrm, col, { t0: T_TREE, dur: 1.6, kind: 1, anchor, shin: 0.15, glit });
   });
-  const pts = [], nrm = [];                       // 樹幹
+  const pts = [], nrm = [];                       // trunk
   for (let i = 0; i < 600; i++) {
     const th = rand() * TAU, y = uni(0, TREE_Y0 + 0.05);
     pts.push([0.07 * Math.cos(th), y, 0.07 * Math.sin(th)]);
@@ -173,7 +173,7 @@ function buildStar() {
     const ang = Math.PI / 2 + i * Math.PI / 5, rad = i % 2 === 0 ? R : r;
     poly.push([rad * Math.cos(ang), rad * Math.sin(ang)]);
   }
-  const inside = (x, y) => {                       // 射線法判斷點在星形內
+  const inside = (x, y) => {                       // ray casting: is the point inside the star?
     let c = false;
     for (let i = 0; i < 10; i++) {
       const a = poly[i], b = poly[(i + 1) % 10];
@@ -256,7 +256,7 @@ function buildOrnaments() {
   const order = [...Array(k).keys()];
   for (let i = k - 1; i > 0; i--) { const j = randint(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
   for (let i = 0; i < k; i++) {
-    // 沿高度分層、角度用黃金角，避免擠在一起
+    // spread by height, golden-angle spacing so they don't cluster
     const hs = Math.sqrt(0.02 + 0.96 * i / (k - 1));
     const y = TREE_Y1 - 0.1 - hs * (TREE_Y1 - 0.1 - TREE_Y0 - 0.02);
     const th = i * 2.39996 + gauss(0, 0.2);
@@ -267,12 +267,12 @@ function buildOrnaments() {
     const [p, n] = sphere(c, rad, 0.0065);
     const t0 = T_ORN + order[i] * 0.1;
     add(p, n, ORN_COLORS[randint(ORN_COLORS.length)], { t0, dur: 0.5, kind: 2, anchor: c, shin: 1.0, twinkle: true });
-    const [cp, cn] = sphere([c[0], c[1] + rad, c[2]], rad * 0.35, 0.007);   // 金色吊頭
+    const [cp, cn] = sphere([c[0], c[1] + rad, c[2]], rad * 0.35, 0.007);   // gold cap
     add(cp, cn, [230, 200, 120], { t0, dur: 0.5, kind: 2, anchor: c, shin: 0.8 });
   }
 }
 
-function buildLights() {                          // 樹上一閃一閃的小燈泡
+function buildLights() {                          // Small twinkling lights on the tree
   const palette = [[255, 240, 170], [255, 240, 170], [255, 240, 170], [255, 240, 170],
                    [255, 200, 80], [255, 120, 120], [140, 200, 255], [180, 255, 160], [255, 150, 230]];
   for (let i = 0; i < 170; i++) {
@@ -297,7 +297,7 @@ const FACE = new Uint8Array(B.face);
 for (const k in B) B[k] = null;
 console.log('points:', NP);
 
-// ---------------------------------------------------------------- 動畫曲線
+// ---------------------------------------------------------------- Easing curves
 const easeOutCubic = p => 1 - (1 - p) ** 3;
 const easeOutBack = p => { const c1 = 1.70158; return 1 + (c1 + 1) * (p - 1) ** 3 + c1 * (p - 1) ** 2; };
 function easeOutBounce(p) {
@@ -308,7 +308,7 @@ function easeOutBounce(p) {
   return n1 * (p -= 2.625 / d1) * p + 0.984375;
 }
 
-// ---------------------------------------------------------------- 渲染器
+// ---------------------------------------------------------------- Renderer
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const CAM_Y = 0.72, CAM_DIST = 5.5, PITCH = 10 * Math.PI / 180;
@@ -321,7 +321,7 @@ let atlas, img, buf32, gridC, gridRGB, zbuf, win, winN;
 let snow;
 const BG32 = ((255 << 24) | (BG[2] << 16) | (BG[1] << 8) | BG[0]) >>> 0;
 
-// 樹周圍漂浮的閃光粒子（3D，跟著樹轉）
+// sparkles floating around the tree (3D, rotate with the tree)
 const NSP = 110;
 const spark = [];
 for (let i = 0; i < NSP; i++) {
@@ -338,11 +338,11 @@ function resize() {
   canvas.width = W; canvas.height = H;
   canvas.style.width = iw + 'px'; canvas.style.height = ih + 'px';
   f = Math.min(H * 1.75, W * 1.85);
-  ch = Math.max(6, Math.round(f / 175));          // 字元格大小跟著畫面縮放
+  ch = Math.max(6, Math.round(f / 175));          // cell size scales with the screen
   cw = Math.max(3, Math.round(ch / 2));
   cols = Math.floor(W / cw); rows = Math.floor(H / ch); nCells = cols * rows;
 
-  // 字形圖集：每個字元畫成白字黑底，取灰階當遮罩
+  // glyph atlas: draw each character white on black and use the gray level as a mask
   const oc = document.createElement('canvas');
   oc.width = cw; oc.height = ch;
   const ox = oc.getContext('2d', { willReadFrequently: true });
@@ -365,7 +365,7 @@ function resize() {
   win = new Int32Array(nCells);
   winN = new Float32Array(nCells * 3);
 
-  // 雪花（螢幕格座標）；亮度＝遠近：越亮越近、越快
+  // snowflakes (screen cell coordinates); brightness = distance: brighter flakes are nearer and faster
   const ns = Math.round(750 * nCells / 22000);
   snow = [];
   for (let i = 0; i < ns; i++) {
@@ -389,7 +389,7 @@ function put(col, row, g, r, gg, b, onlyEmpty) {
   gridRGB[cell * 3] = r; gridRGB[cell * 3 + 1] = gg; gridRGB[cell * 3 + 2] = b;
 }
 
-function drawStarRays(t) {                        // 8 道會呼吸、慢慢轉的光線
+function drawStarRays(t) {                        // 8 pulsing, slowly turning star rays
   if (t < T_STAR + 0.5) return;
   const fade = Math.min(1, (t - T_STAR - 0.5) / 0.8);
   const [c0, r0] = project(0, STAR_Y, 0);
@@ -408,16 +408,16 @@ function drawStarRays(t) {                        // 8 道會呼吸、慢慢轉�
     const last = Math.ceil(length - start) - 1;
     for (let j = 0, r = start; r < length; j++, r++) {
       const col = Math.floor(cx + r * Math.cos(ang)), row = Math.floor(cy - r * Math.sin(ang) * aspect);
-      const k = 1 - (r - start) / Math.max(length - start, 1);    // 越外越淡
+      const k = 1 - (r - start) / Math.max(length - start, 1);    // fade toward the tip
       const m = (0.45 + 0.55 * Math.sqrt(k)) * fade;
       const g = j === last ? FXI['+'] : FXI[glyph];
       put(col, row, g, 255 * m, 240 * m, 170 * m, true);
-      if (long) put(col + dx, row + dy, g, 153 * m, 144 * m, 102 * m, true);   // 主光芒加粗
+      if (long) put(col + dx, row + dy, g, 153 * m, 144 * m, 102 * m, true);   // thicken the main rays
     }
   }
 }
 
-function drawSparkles(t, yaw) {                   // 樹周圍一閃一閃的 + * 光點
+function drawSparkles(t, yaw) {                   // Twinkling + and * sparkles around the tree
   if (t < T_ORN) return;
   const fade = Math.min(1, (t - T_ORN) / 2);
   for (const s of spark) {
@@ -428,7 +428,7 @@ function drawSparkles(t, yaw) {                   // 樹周圍一閃一閃的 + 
     const m = 0.4 + 0.6 * b, big = b > 0.6;
     const r = s.c[0] * m, g = s.c[1] * m, bl = s.c[2] * m;
     put(col, row, big ? FXI['+'] : FXI['*'], r, g, bl, false);
-    if (big) {                                    // 最亮的再加上十字小光芒
+    if (big) {                                    // add a small cross glint to the brightest ones
       put(col - 1, row, FXI['-'], r * 0.55, g * 0.55, bl * 0.55, true);
       put(col + 1, row, FXI['-'], r * 0.55, g * 0.55, bl * 0.55, true);
       put(col, row - 1, FXI['|'], r * 0.55, g * 0.55, bl * 0.55, true);
@@ -441,7 +441,7 @@ function render(t, yaw, dt) {
   const cyw = Math.cos(yaw), syw = Math.sin(yaw);
   const hw = W / 2, hh = H / 2;
 
-  // 1) 動畫插值 → 旋轉 → 背面剔除 → 投影 → Z-buffer（每格留最近的點）
+  // 1) animate → rotate → back-face cull → project → Z-buffer (keep the nearest point per cell)
   for (let i = 0; i < NP; i++) {
     const t0 = T0[i];
     if (t < t0) continue;
@@ -459,7 +459,7 @@ function render(t, yaw, dt) {
       }
     }
     let nx = N[i3], ny = N[i3 + 1], nz = N[i3 + 2];
-    if (!FACE[i]) {                               // 星星永遠面向鏡頭，其餘跟著轉
+    if (!FACE[i]) {                               // the star always faces the camera; everything else rotates
       const x2 = cyw * x + syw * z; z = -syw * x + cyw * z; x = x2;
       const n2 = cyw * nx + syw * nz; nz = -syw * nx + cyw * nz; nx = n2;
     }
@@ -477,7 +477,7 @@ function render(t, yaw, dt) {
     }
   }
 
-  // 2) 光照：Lambert + Blinn 高光 + 自發光 + 閃爍 + 亮片，亮度 → 字元
+  // 2) lighting: Lambert + Blinn specular + emission + twinkle + glitter; brightness → character
   const nr = RAMP.length;
   for (let cell = 0; cell < nCells; cell++) {
     const i = win[cell];
@@ -493,7 +493,7 @@ function render(t, yaw, dt) {
     let g = clip255(COL[i * 3 + 1] * light + 150 * spec);
     let b = clip255(COL[i * 3 + 2] * light + 150 * spec);
     const gl = GLIT[i];
-    if (gl > 0) {                                 // 每點不同頻率，尖峰時往白色閃
+    if (gl > 0) {                                 // each point has its own rate and flashes toward white at the peak
       const rate = 2.5 + (tw % 1) * 4.0;
       const fl = (0.5 + 0.5 * Math.sin(t * rate + tw)) ** 6 * gl;
       r = r * (1 - fl) + 255 * fl; g = g * (1 - fl) + 255 * fl; b = b * (1 - fl) + 255 * fl;
@@ -503,7 +503,7 @@ function render(t, yaw, dt) {
     gridRGB[cell * 3] = r; gridRGB[cell * 3 + 1] = g; gridRGB[cell * 3 + 2] = b;
   }
 
-  // 3) 雪花：一般只畫在空格子；近景大雪花蓋在樹前面
+  // 3) snow: normally only in empty cells; big near flakes go in front of the tree
   for (const s of snow) {
     s[1] += s[2] * dt;
     s[0] += 0.8 * Math.sin(t * 0.8 + s[3] * 10) * dt;
@@ -523,7 +523,7 @@ function render(t, yaw, dt) {
   drawStarRays(t);
   drawSparkles(t, yaw);
 
-  // 4) 合成：字形遮罩 × 每格顏色，和背景取最大值
+  // 4) compose: glyph mask × per-cell color, max with the background
   buf32.fill(BG32);
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
@@ -546,7 +546,7 @@ function render(t, yaw, dt) {
   ctx.putImageData(img, 0, 0);
 }
 
-// ---------------------------------------------------------------- 主迴圈與操作
+// ---------------------------------------------------------------- Main loop and controls
 let t = 0, yaw = 0, auto = true, dragging = false, lastX = 0, last = performance.now();
 const keys = {};
 window.addEventListener('resize', resize);
@@ -568,13 +568,13 @@ setTimeout(() => { document.getElementById('hint').style.opacity = 0; }, 6000);
 
 resize();
 const snap = parseFloat(new URLSearchParams(location.search).get('snap'));
-function drawSnap() {                             // 測試用：?snap=14 直接畫指定秒數
+function drawSnap() {                             // for testing: ?snap=14 draws that moment directly
   for (const s of snow) s[1] = (s[1] + s[2] * snap) % rows;
   render(snap, ROT_SPEED * snap, 1 / 30);
 }
 if (snap > 0) {
   drawSnap();
-  window.addEventListener('resize', drawSnap);    // resize 會清空畫布，重畫一次
+  window.addEventListener('resize', drawSnap);    // resizing clears the canvas, so redraw
 } else {
   requestAnimationFrame(function frame(now) {
     const dt = Math.min((now - last) / 1000, 0.05);
