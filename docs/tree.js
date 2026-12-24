@@ -14,6 +14,7 @@ const GROUND_Y = 0, TREE_Y0 = 0.14, TREE_Y1 = 1.52, TREE_R = 0.78, STAR_Y = 1.63
 const T_TREE = 1.0, T_GROUND = 2.6, T_STAR = 3.6, T_RIBBON = 4.4, T_GIFT = 5.2, T_ORN = 6.8;
 const T_LIGHTS = 6.2;
 const ROT_SPEED = 0.45;                    // auto-rotate speed (radians/second)
+const SATURATION = 0.6;                   // overall color saturation (1 = original, 0 = grayscale)
 
 const GREEN = [70, 200, 80], SNOW = [165, 180, 205], RIBBON = [225, 40, 40], GOLD = [255, 190, 50];
 const ORN_COLORS = [[230, 40, 40], [255, 180, 40], [240, 120, 180], [60, 110, 240],
@@ -530,7 +531,12 @@ function render(t, yaw, dt) {
       const cell = row * cols + col, gi = gridC[cell];
       if (!gi) continue;
       const mask = atlas[gi];
-      const cr = gridRGB[cell * 3], cg = gridRGB[cell * 3 + 1], cb = gridRGB[cell * 3 + 2];
+      // tone down saturation: blend toward the cell's own gray (keeps brightness)
+      const r0 = gridRGB[cell * 3], g0 = gridRGB[cell * 3 + 1], b0 = gridRGB[cell * 3 + 2];
+      const gray = 0.3 * r0 + 0.59 * g0 + 0.11 * b0;
+      const cr = Math.max(0, Math.min(255, gray + (r0 - gray) * SATURATION)) | 0;
+      const cg = Math.max(0, Math.min(255, gray + (g0 - gray) * SATURATION)) | 0;
+      const cb = Math.max(0, Math.min(255, gray + (b0 - gray) * SATURATION)) | 0;
       let base = row * ch * W + col * cw, mi = 0;
       for (let yy = 0; yy < ch; yy++, base += W) {
         for (let xx = 0; xx < cw; xx++, mi++) {

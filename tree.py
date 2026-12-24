@@ -31,6 +31,7 @@ STAR_Y = 1.63
 T_TREE, T_GROUND, T_STAR, T_RIBBON, T_GIFT, T_ORN = 1.0, 2.6, 3.6, 4.4, 5.2, 6.8
 T_LIGHTS = 6.2
 ROT_SPEED = 0.45                    # auto-rotate speed (radians/second)
+SATURATION = 0.6                    # overall color saturation (1 = original, 0 = grayscale)
 
 GREEN = (70, 200, 80)
 SNOW = (165, 180, 205)
@@ -544,6 +545,10 @@ class Renderer:
 
         self.draw_star_rays(t, grid_c, grid_rgb)
         self.draw_sparkles(t, yaw, grid_c, grid_rgb)
+
+        # tone down saturation: blend each cell's color toward its own gray (keeps brightness)
+        gray = (grid_rgb @ np.array([0.3, 0.59, 0.11], np.float32))[:, None]
+        grid_rgb = np.clip(gray + (grid_rgb - gray) * SATURATION, 0, 255)
 
         # compose: glyph mask (grayscale) × per-cell color (scaled to pixels), done by pygame's C code
         R, C, ch, cw = self.rows, self.cols, self.ch, self.cw
